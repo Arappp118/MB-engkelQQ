@@ -220,4 +220,60 @@ class AuthApiTest extends TestCase
 
         $response->assertStatus(429);
     }
+
+    public function test_register_valid_berhasil_dan_role_terkunci_customer(): void
+    {
+        $response = $this->postJson('/api/v1/auth/register', [
+            'name' => 'Pelanggan Baru',
+            'email' => 'baru@motocare.test',
+            'phone' => '081234567890',
+            'password' => 'password123',
+            'password_confirmation' => 'password123',
+            'role' => 'admin', // percobaan manipulasi role harus diabaikan
+        ]);
+
+        $response->assertStatus(201);
+        $response->assertJsonStructure([
+            'success',
+            'message',
+            'data' => ['user' => ['id', 'name', 'email', 'role'], 'token'],
+        ]);
+        $response->assertJsonPath('data.user.role', 'customer');
+        $response->assertJsonMissingPath('data.user.password');
+
+        $this->assertDatabaseHas('users', [
+            'email' => 'baru@motocare.test',
+            'phone' => '081234567890',
+            'role' => 'customer',
+            'is_active' => true,
+        ]);
+    }
+
+    public function test_register_email_duplikat_menghasilkan_422(): void
+    {
+        User::factory()->create(['email' => 'sudahada@motocare.test']);
+
+        $response = $this->postJson('/api/v1/auth/register', [
+            'name' => 'Duplikat',
+            'email' => 'sudahada@motocare.test',
+            'password' => 'password123',
+            'password_confirmation' => 'password123',
+        ]);
+
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors(['email']);
+    }
+
+    public function test_register_validation_gagal_menghasilkan_422(): void
+    {
+        $response = $this->postJson('/api/v1/auth/register', [
+            'name' => '',
+            'email' => 'bukan-email',
+            'password' => '123',
+            'password_confirmation' => 'beda',
+        ]);
+
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors(['name', 'email', 'password']);
+    }
 }

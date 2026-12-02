@@ -8,9 +8,41 @@ use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rules;
 
 class AuthController extends Controller
 {
+    /**
+     * Registrasi akun customer baru via API.
+     * Role SELALU dikunci ke 'customer' dan is_active = true di server.
+     */
+    public function register(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'name'     => ['required', 'string', 'max:255'],
+            'email'    => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:' . User::class],
+            'phone'    => ['nullable', 'string', 'max:30'],
+            'password' => ['required', 'confirmed', Rules\Password::defaults()],
+        ]);
+
+        $user = User::create([
+            'name'      => $validated['name'],
+            'email'     => $validated['email'],
+            'phone'     => $validated['phone'] ?? null,
+            'password'  => Hash::make($validated['password']),
+            'role'      => 'customer',
+            'is_active' => true,
+        ]);
+
+        $token = $user->createToken('api-token')->plainTextToken;
+
+        return $this->success('Registrasi berhasil', [
+            'user'  => new UserResource($user),
+            'token' => $token,
+        ], 201);
+    }
+
     /**
      * Login via email+password. Role SELALU dari database (User::role),
      * tidak pernah dari input request — request cuma kirim email/password.
